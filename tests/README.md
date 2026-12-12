@@ -79,3 +79,10 @@ Suspend/resume: `bash tests/run.sh --section suspend`. Deterministically held wo
 verifies plain/TLS/pool resume, responsive health handling, overload and stopped-worker
 503s, disconnect cleanup, same-socket keep-alive, and shutdown with pending work on
 normal and exceptional exits. Recipe 22 also runs through the examples suite.
+
+Deferred endpoints: `bash tests/run.sh --section deferred`. Includes immediate and
+worker completion, racing/duplicate completion, exception counters, disabled suspend,
+upload rejection, keep-alive, TLS and shutdown. The default `all` selection includes
+these cases. Recipe 22 tests eight simultaneous waiters, overload, repeated release
+and shutdown with all waiters pending. CMake regenerates named test lists when their
+Python sources change.

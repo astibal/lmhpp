@@ -54,6 +54,9 @@ endif()
 option(LMHPP_BUILD_TESTING "Build LMHPP tests" ${lmhpp_tests_default})
 if(LMHPP_BUILD_TESTING)
     enable_testing()
+    # Case lists are generated at configure time; rediscover them after edits.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        tests/suspend_http.py tests/deferred_http.py tests/endpoint_http.py tests/http_matrix.py)
     find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
     add_test(NAME unit.build.integration COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/build_integration.py ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_COMMAND})

@@ -75,7 +75,9 @@ all recipes, including TLS, the borrowed listener and graceful termination.
 
 21. `21_access_check.cpp`: application session-cookie verification via `with_access`; the fixed demo credential stands in for a session store. No sessions are issued or managed by this example.
 
-Suspend/resume: start recipe 22, run `curl localhost:8080/work` in one terminal,
-then `curl -X POST localhost:8080/release` in another. The first request returns
-`done`. `/health` remains responsive while it waits. A second waiting request gets
-503; release without a waiter gets 409. Shutdown resumes the waiter before stopping MHD.
+Suspend/resume: start recipe 22 and run `curl localhost:8080/work` in several terminals,
+then `curl -X POST localhost:8080/release` in another. All waiting requests return
+`done`. `/health` remains responsive. The registry owns up to eight shared states;
+additional requests get 503, and release without waiters gets 409. The application-owned
+`DrainingGuard` closes all pending requests before stopping MHD, including on exceptions.
+`Pending` does not reference the server and outlives the callbacks that capture it.

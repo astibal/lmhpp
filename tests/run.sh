@@ -10,11 +10,11 @@ while (($#)); do
         --section) section=$2; shift 2 ;;
         --sanitizer) sanitizer=$2; shift 2 ;;
         --build-dir) build_dir=$2; shift 2 ;;
-        *) echo "Usage: $0 [--suite all|unit|http] [--section all|response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend] [--build-dir DIR] [--sanitizer none|address]" >&2; exit 2 ;;
+        *) echo "Usage: $0 [--suite all|unit|http] [--section all|response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend|deferred] [--build-dir DIR] [--sanitizer none|address]" >&2; exit 2 ;;
     esac
 done
 case "$suite" in all) suite='(unit|http)' ;; unit|http) ;; *) exit 2 ;; esac
-case "$section" in all) section='(response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend)' ;; response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend) ;; *) exit 2 ;; esac
+case "$section" in all) section='(response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend|deferred)' ;; response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend|deferred) ;; *) exit 2 ;; esac
 flags='--coverage -fprofile-update=atomic -Wall -Wextra -Wpedantic'
 case "$sanitizer" in
     none) ;;
@@ -36,7 +36,7 @@ if [[ "$sanitizer" == address ]]; then
     exclude=(-E '^http\.exhaustion$')
 fi
 ctest "${exclude[@]}" --test-dir "$build_dir" --output-on-failure --no-tests=error -R "^${suite}\\.${section}(\\..*)?$"
-if [[ "$suite" == '(unit|http)' && "$section" == '(response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend)' ]]; then
+if [[ "$suite" == '(unit|http)' && "$section" == '(response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend|deferred)' ]]; then
     (
         cd "$build_dir"
         gcov -b -c CMakeFiles/qol_tests.dir/tests/qol.cpp.gcno > coverage-summary.txt
@@ -44,7 +44,7 @@ if [[ "$suite" == '(unit|http)' && "$section" == '(response|request|security|gua
     python3 "$(dirname "$0")/coverage.py" "$(dirname "$0")/../include/lmhttpd.hpp" \
         "$build_dir/lmhttpd.hpp.gcov"
 fi
-if [[ "$section" == '(response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend)' || "$section" == 'security' ]] && [[ "$suite" != 'unit' ]]; then
+if [[ "$section" == '(response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend|deferred)' || "$section" == 'security' ]] && [[ "$suite" != 'unit' ]]; then
     (
         cd "$build_dir"
         gcov -b -c CMakeFiles/security_tests.dir/tests/security.cpp.gcno > security-coverage-summary.txt
@@ -52,7 +52,7 @@ if [[ "$section" == '(response|request|security|guards|exhaustion|listener|contr
     python3 "$(dirname "$0")/security_coverage.py" "$(dirname "$0")/../include/lmhttpd.hpp" \
         "$build_dir/lmhttpd.hpp.gcov"
 fi
-if [[ "$section" == '(response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend)' ]] && [[ "$suite" != 'unit' ]]; then
+if [[ "$section" == '(response|request|security|guards|exhaustion|listener|contract|matrix|examples|faults|endpoint|build|suspend|deferred)' ]] && [[ "$suite" != 'unit' ]]; then
     (
         cd "$build_dir"
         gcov -b -c CMakeFiles/lmhpp.dir/src/request_guards.cpp.gcno > guards-coverage-summary.txt

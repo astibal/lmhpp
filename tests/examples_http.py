@@ -82,17 +82,17 @@ with tempfile.TemporaryDirectory() as directory, socket.socket() as listener:
             for shutdown in (False, False, True):
                 with contextlib.ExitStack() as stack:
                     clients = [stack.enter_context(contextlib.closing(
-                        http.client.HTTPConnection('127.0.0.1', port, timeout=3))) for _ in range(2)]
+                        http.client.HTTPConnection('127.0.0.1', port, timeout=3))) for _ in range(9)]
                     for conn in clients:
                         conn.request('GET', '/work')
-                    # Either request may win admission; the other must receive 503.
+                    # Eight requests wait; the ninth confirms the registry reached capacity.
                     readable, _, _ = select.select([c.sock for c in clients], [], [], 3)
                     assert len(readable) == 1, 'expected exactly one rejected request'
                     rejected = next(c for c in clients if c.sock in readable)
                     response = rejected.getresponse()
                     assert response.status == 503
                     response.read()
-                    waiting = next(c for c in clients if c is not rejected)
+                    waiting = [c for c in clients if c is not rejected]
                     assert request('/health')[:2] == (200, b'alive\n')
                     assert request('/work', 'POST')[0] == 404
                     if shutdown:
@@ -102,8 +102,10 @@ with tempfile.TemporaryDirectory() as directory, socket.socket() as listener:
                         assert process.returncode == 0
                     else:
                         assert request('/release', 'POST')[0] == 204
-                        response = waiting.getresponse()
-                        assert (response.status, response.read()) == (200, b'done\n')
+                        for conn in waiting:
+                            response = conn.getresponse()
+                            assert (response.status, response.read()) == (200, b'done\n')
+                        assert request('/release', 'POST')[0] == 409
         elif recipe == '21_access_check':
             assert request()[0] == 401
             assert request(headers={'Cookie': 'session=expired'})[0] == 401

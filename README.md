@@ -28,7 +28,8 @@ it defaults to OFF under `add_subdirectory()`, independently of the parent's
 `BUILD_TESTING`. In a standalone build its initial default follows `BUILD_TESTING`.
 Set `LMHPP_BUILD_TESTING=OFF` explicitly to disable this suite in an existing build.
 Enabling it requires Python >= 3.9; the library itself does not require Python. For a manual build, keep the full `include/` tree and compile
-`src/request_guards.cpp`, `src/endpoint.cpp` and `src/access.cpp` alongside your application, linking libmicrohttpd and
+`src/request_guards.cpp`, `src/endpoint.cpp`, `src/access.cpp` and
+`src/deferred_endpoint.cpp` alongside your application, linking libmicrohttpd and
 the platform thread library (typically `-lmicrohttpd -pthread`).
 
 `Request` and `Response` stay inline in `lmhttpd.hpp`. Guard configuration and
@@ -329,6 +330,35 @@ failures). Counters are atomic; snapshots during concurrent traffic are approxim
 Exceptions in application workers remain the application's responsibility.
 
 [Recipe 22](examples/recipes/22_suspend_resume.cpp) holds `GET /work` until
-`POST /release` completes it. `/health` remains responsive without a worker thread.
-Only one request can wait; additional requests receive 503. On shutdown the pending
-request is resumed with 503 before MHD stops, including during stack unwinding.
+`POST /release` completes all waiting requests. `/health` remains responsive without a worker thread.
+A bounded registry owns up to eight shared states; additional requests receive 503.
+The application-owned `DrainingGuard` closes every pending request with 503 before
+stopping MHD, including during stack unwinding. The registry does not reference the server.
+
+### Migration and security boundary
+
+This update is not a single-header drop-in replacement. Ship the complete headers
+and link the compiled library. Rebuild consumers; no binary ABI compatibility is
+promised. The controller callback signatures remain available, but `WebServer`
+is now non-copyable/non-movable and stops MHD on destruction. `DynamicController`
+initializes GET/HEAD before responding (preserving keep-alive) and consumes upload
+callbacks before queuing the final response. Retest application upload and
+connection-reuse behavior when updating an older vendor copy.
+
+The library parses credentials; it does not authenticate tokens by itself.
+Applications own verification, authorization, session issuance/revocation/expiry,
+CSRF policy and transport configuration. Bearer helpers reject duplicate or malformed
+Authorization fields; they do not validate JWT signatures or claims. Access checks
+on body handlers run after bounded body buffering, so set body and connection limits
+independently of authentication. Example credentials are demonstrations only.
+
+Native limits and wrapper guards are opt-in, not complete denial-of-service
+protection. The first-header deadline does not cover subsequent keep-alive requests;
+no absolute worker deadline or automatic worker cancellation is supplied. Suspended
+connections do not receive ordinary MHD idle-timeout protection. Before stopping or
+destroying a server, complete/resume outstanding requests and finish application
+work that uses its dependencies, including on exceptional exits. `complete()` is
+not proof that an application worker has finished. The example's `DrainingGuard`
+closes a registry of waiting HTTP requests; it does not join arbitrary workers.
+
+Project-specific migration observations: [docs/MIGRATION.md](docs/MIGRATION.md).

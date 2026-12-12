@@ -1,38 +1,48 @@
 #include "demo.hpp"
 
-// One waiting request, completed by another HTTP request instead of a worker.
+// A bounded registry owns waiting requests until release or application shutdown.
 struct Pending {
-    lmh::WebServer& server;
     std::mutex mutex;
-    std::shared_ptr<lmh::DeferredState> state;
+    static constexpr size_t capacity = 8;
+    std::vector<std::shared_ptr<lmh::DeferredState>> states;
     bool closing = false;
 
-    ~Pending() {
-        {
-            std::scoped_lock lock(mutex);
-            closing = true;
-            if(state) state->complete(lmh::Response::empty(503));
-        }
-        server.stop_daemon(); // Resume pending work before stopping MHD.
+    void close() {
+        std::scoped_lock lock(mutex);
+        closing = true;
+        for(const auto& state : states) state->complete(lmh::Response::empty(503));
+        states.clear();
+    }
+};
+
+// Application-owned ordering, also on exceptions. Both objects must outlive this guard.
+struct DrainingGuard {
+    Pending& pending;
+    lmh::WebServer& server;
+    ~DrainingGuard() {
+        pending.close();       // Reject new work and resume every waiting request.
+        server.stop_daemon();  // Finish callbacks before Pending can be destroyed.
     }
 };
 
 int main(int argc, char** argv) {
+    Pending pending;
     lmh::WebServer server(demo::port(argc, argv));
-    Pending pending{server};
+    DrainingGuard shutdown{pending, server}; // Destroyed first; captured state stays alive.
     server.options().allow_suspend = true;
     server.addController(std::make_shared<lmh::DeferredEndpoint>("/work",
         [&pending](auto&, auto state) {
             std::scoped_lock lock(pending.mutex);
-            if(pending.closing || pending.state) state->complete(lmh::Response::empty(503));
-            else pending.state = std::move(state);
+            if(pending.closing || pending.states.size() >= Pending::capacity) state->complete(lmh::Response::empty(503));
+            else pending.states.push_back(std::move(state));
         }, "GET"));
     server.addController(std::make_shared<lmh::Endpoint>("/release",
         [&pending](auto&) {
             std::scoped_lock lock(pending.mutex);
-            if(!pending.state) return lmh::Response::empty(409);
-            pending.state->complete(lmh::Response::text("done\n"));
-            pending.state.reset();
+            if(pending.states.empty()) return lmh::Response::empty(409);
+            for(const auto& state : pending.states)
+                state->complete(lmh::Response::text("done\n"));
+            pending.states.clear();
             return lmh::Response::empty(204);
         }, "POST"));
     server.addController(std::make_shared<lmh::Endpoint>("/health",
