@@ -2,6 +2,8 @@
 #include <map>
 #include <type_traits>
 
+static_assert(MHD_HTTP_UNPROCESSABLE_CONTENT == 422);
+
 namespace {
 using Cases = std::map<std::string, std::function<void()>>;
 void check(bool ok) { if(!ok) throw std::runtime_error("assertion failed"); }
