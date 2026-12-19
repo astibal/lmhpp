@@ -39,6 +39,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <microhttpd.h>
 
+// RFC 9110 renamed status 422. Older libmicrohttpd lacks the new name,
+// newer releases deprecate the old one.
+#ifndef MHD_HTTP_UNPROCESSABLE_CONTENT
+#define MHD_HTTP_UNPROCESSABLE_CONTENT 422
+#endif
+
 #include <lmh/request_limits.hpp>
 #include <lmh/detail/request_guards.hpp>
 
